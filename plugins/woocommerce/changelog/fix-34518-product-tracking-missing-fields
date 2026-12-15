@@ -1,0 +1,4 @@
+Significance: patch
+Type: fix
+
+Fix a JavaScript error on the product edit screen when a plugin removes fields from the product editor.
