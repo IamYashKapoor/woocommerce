@@ -493,4 +493,93 @@ class WC_Tracks_Test extends \WC_Unit_Test_Case {
 			$this->assertIsNotArray( $value, "Property '$key' should not be an array after parse_str (indicates bracket notation in URL)" );
 		}
 	}
+
+	/**
+	 * @testdox An object property is JSON encoded instead of being written as bracket notation.
+	 */
+	public function test_object_property_is_json_encoded(): void {
+		$event_props = array(
+			'_en'          => 'test_event',
+			'_ts'          => WC_Tracks_Client::build_timestamp(),
+			'plan_details' => (object) array(
+				'plan'  => 'pro',
+				'seats' => 5,
+			),
+			'normal'       => 'regular_value',
+		);
+
+		$event = new \WC_Tracks_Event( $event_props );
+		$url   = $event->build_pixel_url();
+
+		$this->assertNotEmpty( $url );
+		$this->assertStringContainsString( 'plan_details=%7B%22plan%22%3A%22pro%22%2C%22seats%22%3A5%7D', $url );
+		$this->assertStringNotContainsString( 'plan_details%5B', $url );
+		$this->assertStringContainsString( 'normal=regular_value', $url );
+
+		$parsed_url = wp_parse_url( $url );
+		parse_str( $parsed_url['query'], $query_params );
+		// Verify no bracket notation in URL (parse_str would create array values if brackets were present).
+		foreach ( $query_params as $key => $value ) {
+			$this->assertIsNotArray( $value, "Property '$key' should not be an array after parse_str (indicates bracket notation in URL)" );
+			$this->assertTrue(
+				(bool) \WC_Tracks_Event::prop_name_is_valid( $key ) || '_en' === $key,
+				"Property name '$key' should match the valid naming pattern"
+			);
+		}
+	}
+
+	/**
+	 * @testdox An object property with no public properties still reaches the pixel URL.
+	 */
+	public function test_object_property_without_public_properties_is_not_dropped(): void {
+		$event_props = array(
+			'_en'          => 'test_event',
+			'_ts'          => WC_Tracks_Client::build_timestamp(),
+			'completed_at' => new \WC_DateTime( '2026-12-24 12:00:00', new \DateTimeZone( 'UTC' ) ),
+		);
+
+		$event = new \WC_Tracks_Event( $event_props );
+		$url   = $event->build_pixel_url();
+
+		$this->assertNotEmpty( $url );
+
+		$parsed_url = wp_parse_url( $url );
+		parse_str( $parsed_url['query'], $query_params );
+
+		$this->assertArrayHasKey( 'completed_at', $query_params );
+		$this->assertIsNotArray( $query_params['completed_at'] );
+		$this->assertStringContainsString( '2026-12-24 12:00:00', $query_params['completed_at'] );
+	}
+
+	/**
+	 * @testdox Properties that are not objects keep the pixel URL they had before.
+	 */
+	public function test_non_object_properties_keep_their_serialization(): void {
+		$event_props = array(
+			'_en'      => 'test_event',
+			'_ts'      => 1798129547451,
+			'blocks'   => array( 'block-a', 'block-b' ),
+			'settings' => array( 'enabled' => true ),
+			'markup'   => array( 'x' => '<b>hi</b>' ),
+			'empty'    => array(),
+			'count'    => 0,
+			'normal'   => 'regular_value',
+		);
+
+		$event = new \WC_Tracks_Event( $event_props );
+		$url   = $event->build_pixel_url();
+
+		$expected = WC_Tracks_Client::PIXEL . '?'
+			. '_en=test_event'
+			. '&_ts=1798129547451'
+			. '&blocks=block-a%2Cblock-b'
+			. '&settings=%7B%22enabled%22%3Atrue%7D'
+			. '&markup=%7B%22x%22%3A%22%5Cu003Cb%5Cu003Ehi%5Cu003C%2Fb%5Cu003E%22%7D'
+			. '&empty='
+			. '&count=0'
+			. '&normal=regular_value'
+			. '&browser_type=' . WC_Tracks_Client::BROWSER_TYPE;
+
+		$this->assertSame( $expected, $url );
+	}
 }

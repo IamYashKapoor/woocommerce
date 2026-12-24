@@ -131,15 +131,17 @@ class WC_Tracks_Event {
 			return '';
 		}
 
-		return esc_url_raw( WC_Tracks_Client::PIXEL . '?' . http_build_query( $validated ) );
+		// get_object_vars() because PHP 8.6 deprecates passing an object as $data to http_build_query().
+		return esc_url_raw( WC_Tracks_Client::PIXEL . '?' . http_build_query( get_object_vars( $validated ) ) );
 	}
 
 	/**
 	 * Sanitize property values to ensure they can be safely serialized.
 	 *
-	 * Converts array values to appropriate formats to prevent http_build_query()
-	 * from creating bracket notation (e.g., prop[0], prop[1]) which violates
-	 * the property name regex.
+	 * Converts array and object values to appropriate formats to prevent
+	 * http_build_query() from creating bracket notation (e.g., prop[0], prop[1])
+	 * which violates the property name regex, and to avoid the PHP 8.6
+	 * deprecation of object values inside the $data argument.
 	 *
 	 * @param object|array $properties Event properties as object or array.
 	 * @return object|array Sanitized properties in the same type as input.
@@ -149,6 +151,14 @@ class WC_Tracks_Event {
 		$props     = $is_object ? get_object_vars( $properties ) : $properties;
 
 		foreach ( $props as $key => $value ) {
+			if ( is_object( $value ) ) {
+				// Objects become JSON strings: PHP 8.6 deprecates object values inside $data, and
+				// http_build_query() would otherwise write them as bracket notation or drop them.
+				$encoded       = wp_json_encode( $value, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES );
+				$props[ $key ] = ( false === $encoded ) ? '' : $encoded;
+				continue;
+			}
+
 			if ( ! is_array( $value ) ) {
 				continue;
 			}

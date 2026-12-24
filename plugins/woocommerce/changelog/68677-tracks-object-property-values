@@ -1,0 +1,4 @@
+Significance: patch
+Type: fix
+
+Send usage tracking properties that hold an object as JSON, instead of dropping them from the tracking request.
